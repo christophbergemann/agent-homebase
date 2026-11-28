@@ -1,0 +1,34 @@
+# Runtime state and secrets
+data/
+*.secret
+secret.key
+
+# Rust
+backend/target/
+target/
+
+# Node
+node_modules/
+dist/
+frontend/dist/
+runtime/dist/
+coverage/
+.vite/
+*.tsbuildinfo
+
+# Logs and local env
+*.log
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Scratch
+*.tmp
+*.tgz
+npm-debug.log*
