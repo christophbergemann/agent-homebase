@@ -1,0 +1,50 @@
+:root {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background: #020617;
+  color: #e2e8f0;
+  font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+main {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+}
+
+h1 {
+  font-size: 1.8rem;
+  margin-bottom: 0.25rem;
+}
+
+.lede {
+  color: #94a3b8;
+}
+
+section {
+  margin-top: 2rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid #1e293b;
+  border-radius: 0.75rem;
+  background: #0f172a;
+}
+
+math {
+  font-size: 1.5rem;
+}
+
+img {
+  border-radius: 0.5rem;
+  border: 1px solid #334155;
+}
+
+canvas {
+  width: 100%;
+  max-width: 360px;
+  height: auto;
+  border-radius: 0.5rem;
+  background: #020617;
+}

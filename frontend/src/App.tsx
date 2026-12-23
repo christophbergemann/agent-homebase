@@ -2,7 +2,12 @@ import { Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { RunsPage } from "./pages/RunsPage";
 import { RunDetailPage } from "./pages/RunDetailPage";
+import { SessionsPage } from "./pages/SessionsPage";
+import { SessionDetailPage } from "./pages/SessionDetailPage";
+import { QueuePage } from "./pages/QueuePage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { TasksPage } from "./pages/TasksPage";
+import { SchedulesPage } from "./pages/SchedulesPage";
 
 function NotFoundPage() {
   return (
@@ -20,6 +25,11 @@ export default function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<RunsPage />} />
+        <Route path="queue" element={<QueuePage />} />
+        <Route path="sessions" element={<SessionsPage />} />
+        <Route path="sessions/:id" element={<SessionDetailPage />} />
+        <Route path="tasks" element={<TasksPage />} />
+        <Route path="schedules" element={<SchedulesPage />} />
         <Route path="runs/:id" element={<RunDetailPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="*" element={<NotFoundPage />} />

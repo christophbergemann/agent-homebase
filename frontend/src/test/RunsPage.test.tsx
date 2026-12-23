@@ -2,12 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { RunsPage } from "../pages/RunsPage";
-import { useCreateRun, useProvider, useRuns } from "../hooks";
+import { useRuns } from "../hooks";
 
 vi.mock("../hooks", () => ({
   useRuns: vi.fn(),
-  useProvider: vi.fn(),
-  useCreateRun: vi.fn(),
 }));
 
 describe("RunsPage", () => {
@@ -18,16 +16,6 @@ describe("RunsPage", () => {
       isError: false,
       error: null,
     } as never);
-    vi.mocked(useProvider).mockReturnValue({
-      data: { configured: true, model: "test-model" },
-      isLoading: false,
-    } as never);
-    vi.mocked(useCreateRun).mockReturnValue({
-      mutateAsync: vi.fn(),
-      isPending: false,
-      error: null,
-    } as never);
-
     render(
       <MemoryRouter>
         <RunsPage />
@@ -59,16 +47,6 @@ describe("RunsPage", () => {
       isError: false,
       error: null,
     } as never);
-    vi.mocked(useProvider).mockReturnValue({
-      data: { configured: true, model: "test-model" },
-      isLoading: false,
-    } as never);
-    vi.mocked(useCreateRun).mockReturnValue({
-      mutateAsync: vi.fn(),
-      isPending: false,
-      error: null,
-    } as never);
-
     render(
       <MemoryRouter>
         <RunsPage />

@@ -33,7 +33,7 @@ function HealthDot() {
 }
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
-  `rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+  `whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors ${
     isActive
       ? "bg-slate-800 text-white"
       : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
@@ -43,19 +43,31 @@ export function Layout() {
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-slate-950/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-          <div className="flex items-center gap-6">
-            <NavLink to="/" className="flex items-center gap-2">
-              <span className="grid h-7 w-7 place-items-center rounded-md bg-cyan-500/15 text-sm font-bold text-cyan-300">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-6">
+            <NavLink to="/" className="flex shrink-0 items-center gap-2.5">
+              <span className="grid h-7 w-7 place-items-center rounded-md border border-cyan-800/80 bg-cyan-950/60 font-mono text-sm font-bold text-cyan-300 shadow-[0_0_18px_-6px_rgba(34,197,94,0.7)]">
                 H
               </span>
-              <span className="text-sm font-semibold tracking-wide text-slate-100">
+              <span className="whitespace-nowrap font-mono text-sm font-semibold uppercase tracking-[0.12em] text-slate-100">
                 Agent Homebase
               </span>
             </NavLink>
-            <nav className="flex items-center gap-1">
+            <nav className="flex flex-wrap items-center gap-1">
               <NavLink to="/" end className={navClass}>
                 Runs
+              </NavLink>
+              <NavLink to="/sessions" className={navClass}>
+                Sessions
+              </NavLink>
+              <NavLink to="/tasks" className={navClass}>
+                Tasks
+              </NavLink>
+              <NavLink to="/schedules" className={navClass}>
+                Scheduled
+              </NavLink>
+              <NavLink to="/queue" className={navClass}>
+                Queue
               </NavLink>
               <NavLink to="/settings" className={navClass}>
                 Settings
@@ -68,8 +80,8 @@ export function Layout() {
       <main className="mx-auto max-w-6xl px-4 py-8">
         <Outlet />
       </main>
-      <footer className="mx-auto max-w-6xl px-4 pb-8 text-xs text-slate-600">
-        Local control plane · one container per run · loopback only
+      <footer className="mx-auto max-w-6xl px-4 pb-8 font-mono text-[11px] uppercase tracking-wide text-slate-500">
+        Local control plane · one container per turn · loopback only
       </footer>
     </div>
   );

@@ -97,14 +97,38 @@ try {
         throw "run ended as $($final.status): $($final.error)`n$logs"
     }
 
-    $responseFile = Join-Path $env:TEMP ("homebase-response-" + $run.id + ".md")
-    Invoke-WebRequest -Uri "$apiBase/runs/$($run.id)/artifacts/response.md" -OutFile $responseFile | Out-Null
-    $response = Get-Content $responseFile -Raw
-    Write-Host "Response captured:"
-    Write-Host $response
+    if (-not ($final.artifacts | Where-Object { $_.relativePath -eq "index.html" -and -not $_.skipped })) {
+        throw "run succeeded without a captured index.html"
+    }
 
-    if (-not $response.Trim()) {
-        throw "response.md was empty"
+    $site = Invoke-WebRequest -Uri "$apiBase/runs/$($run.id)/site/" -UseBasicParsing
+    $html = $site.Content
+    if ($site.StatusCode -ne 200) { throw "site returned $($site.StatusCode)" }
+    if ($site.Headers["Content-Type"] -notmatch "text/html") {
+        throw "site content type was $($site.Headers['Content-Type'])"
+    }
+    if ($site.Headers["Content-Security-Policy"] -notmatch "sandbox") {
+        throw "site response is missing the sandbox CSP"
+    }
+    if ($site.Headers["X-Content-Type-Options"] -ne "nosniff") {
+        throw "site response is missing nosniff"
+    }
+    if ($html -notmatch "<!doctype html>") {
+        throw "site response is not an HTML document"
+    }
+
+    Write-Host "Site captured:"
+    Write-Host $html.Substring(0, [Math]::Min(240, $html.Length))
+
+    $index = Invoke-WebRequest -Uri "$apiBase/runs/$($run.id)/site/index.html" -UseBasicParsing
+    if ($index.StatusCode -ne 200) { throw "site/index.html returned $($index.StatusCode)" }
+
+    $responseFile = Join-Path $env:TEMP ("homebase-response-" + $run.id + ".md")
+    try {
+        Invoke-WebRequest -Uri "$apiBase/runs/$($run.id)/artifacts/response.md" -OutFile $responseFile | Out-Null
+        Write-Host "Secondary response.md is present."
+    } catch {
+        Write-Host "No secondary response.md (expected for site-first agents)."
     }
 
     $logs = Invoke-RestMethod -Uri "$apiBase/runs/$($run.id)/logs"

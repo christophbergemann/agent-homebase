@@ -1,0 +1,9 @@
+{
+  "env": [
+    {
+      "name": "FIRECRAWL_API_KEY",
+      "label": "Firecrawl API key",
+      "required": false
+    }
+  ]
+}

@@ -2,9 +2,9 @@ import type { RunStatus } from "../types";
 
 const STYLES: Record<RunStatus, string> = {
   queued: "border-slate-600 bg-slate-800 text-slate-300",
-  preparing: "border-sky-700 bg-sky-950 text-sky-300",
-  starting: "border-sky-700 bg-sky-950 text-sky-300",
-  running: "border-cyan-600 bg-cyan-950 text-cyan-300",
+  preparing: "border-cyan-800 bg-cyan-950 text-cyan-300",
+  starting: "border-cyan-800 bg-cyan-950 text-cyan-300",
+  running: "border-cyan-600 bg-cyan-950 text-cyan-200",
   cancelling: "border-amber-700 bg-amber-950 text-amber-300",
   succeeded: "border-emerald-700 bg-emerald-950 text-emerald-300",
   failed: "border-rose-700 bg-rose-950 text-rose-300",

@@ -10,6 +10,9 @@ use crate::models::{Artifact, Run};
 #[derive(Debug, Default)]
 pub struct CaptureOutcome {
     pub artifacts: Vec<Artifact>,
+    pub site_entry: Option<String>,
+    pub site_entry_present: bool,
+    pub site_entry_skipped: bool,
     pub response_exists: bool,
     pub result_status: Option<String>,
     pub result_error: Option<String>,
@@ -27,6 +30,49 @@ pub fn capture(config: &Config, run: &Run) -> anyhow::Result<CaptureOutcome> {
     outcome.response_exists = root.join("response.md").is_file();
 
     let mut total_bytes: u64 = 0;
+
+    // The primary entry is captured first so a large asset cannot consume the
+    // budget before the site entry is considered.
+    let entry_path = root.join("index.html");
+    if entry_path.is_file() {
+        outcome.site_entry_present = true;
+
+        let canonical = entry_path.canonicalize().ok();
+        let inside_root = canonical
+            .as_ref()
+            .map(|path| path.starts_with(&root_canonical))
+            .unwrap_or(false);
+
+        if inside_root {
+            let size = entry_path
+                .metadata()
+                .map(|metadata| metadata.len())
+                .unwrap_or(0);
+
+            if size > config.capture_file_limit_bytes || size > config.capture_total_limit_bytes {
+                outcome.site_entry_skipped = true;
+                outcome.artifacts.push(skipped("index.html", size));
+            } else {
+                match fs::read(&entry_path) {
+                    Ok(bytes) => {
+                        total_bytes = total_bytes.saturating_add(bytes.len() as u64);
+                        outcome.site_entry = Some("index.html".to_string());
+                        outcome.artifacts.push(Artifact {
+                            relative_path: "index.html".to_string(),
+                            size_bytes: bytes.len() as i64,
+                            sha256: sha256_hex(&bytes),
+                            skipped: false,
+                        });
+                    }
+                    Err(error) => {
+                        tracing::warn!(path = %entry_path.display(), %error, "failed to read site entry");
+                    }
+                }
+            }
+        } else {
+            tracing::warn!(path = %entry_path.display(), "site entry resolves outside output root");
+        }
+    }
 
     for entry in WalkDir::new(&root)
         .min_depth(1)
@@ -56,7 +102,7 @@ pub fn capture(config: &Config, run: &Run) -> anyhow::Result<CaptureOutcome> {
             .map(|component| component.as_os_str().to_string_lossy())
             .collect::<Vec<_>>()
             .join("/");
-        if relative_path.is_empty() {
+        if relative_path.is_empty() || relative_path.eq_ignore_ascii_case("index.html") {
             continue;
         }
 
@@ -163,7 +209,10 @@ mod tests {
         Run {
             id: "run-capture".into(),
             prompt: "p".into(),
+            user_prompt: None,
             model: "m".into(),
+            priority: 0,
+            scheduled_task_id: None,
             status: RunStatus::Running,
             container_id: None,
             exit_code: None,
@@ -174,6 +223,8 @@ mod tests {
             created_at: now(),
             started_at: None,
             finished_at: None,
+            session_id: None,
+            turn_index: None,
         }
     }
 
@@ -182,7 +233,7 @@ mod tests {
         let temp = TempDir::new().unwrap();
         let output = temp.path().join("workspace/output");
         fs::create_dir_all(&output).unwrap();
-        fs::write(output.join("response.md"), "hello").unwrap();
+        fs::write(output.join("index.html"), "hello").unwrap();
         fs::write(output.join("big.txt"), "0123456789ABCDEF").unwrap();
         fs::write(output.join("result.json"), r#"{"status":"succeeded"}"#).unwrap();
 
@@ -190,16 +241,60 @@ mod tests {
         let run = test_run(temp.path());
         let outcome = capture(&config, &run).unwrap();
 
-        assert!(outcome.response_exists);
+        assert!(outcome.site_entry_present);
+        assert_eq!(outcome.site_entry.as_deref(), Some("index.html"));
+        assert!(!outcome.site_entry_skipped);
         assert_eq!(outcome.result_status.as_deref(), Some("succeeded"));
         assert!(outcome
             .artifacts
             .iter()
-            .any(|artifact| artifact.relative_path == "response.md" && !artifact.skipped));
+            .any(|artifact| artifact.relative_path == "index.html" && !artifact.skipped));
         assert!(outcome
             .artifacts
             .iter()
             .any(|artifact| artifact.relative_path == "big.txt" && artifact.skipped));
+    }
+
+    #[test]
+    fn captures_the_entry_before_large_assets() {
+        let temp = TempDir::new().unwrap();
+        let output = temp.path().join("workspace/output");
+        fs::create_dir_all(&output).unwrap();
+        fs::write(output.join("aaa.bin"), "0123456789").unwrap();
+        fs::write(output.join("index.html"), "hello").unwrap();
+
+        let mut config = test_config(temp.path());
+        config.capture_file_limit_bytes = 100;
+        config.capture_total_limit_bytes = 12;
+
+        let run = test_run(temp.path());
+        let outcome = capture(&config, &run).unwrap();
+
+        assert_eq!(outcome.site_entry.as_deref(), Some("index.html"));
+        assert!(outcome
+            .artifacts
+            .iter()
+            .any(|artifact| artifact.relative_path == "aaa.bin" && artifact.skipped));
+    }
+
+    #[test]
+    fn oversized_entry_is_reported() {
+        let temp = TempDir::new().unwrap();
+        let output = temp.path().join("workspace/output");
+        fs::create_dir_all(&output).unwrap();
+        fs::write(output.join("index.html"), "0123456789ABCDEF").unwrap();
+
+        let config = test_config(temp.path());
+        let run = test_run(temp.path());
+        let outcome = capture(&config, &run).unwrap();
+
+        assert!(outcome.site_entry_present);
+        assert!(outcome.site_entry_skipped);
+        assert!(outcome.site_entry.is_none());
+        assert!(outcome
+            .artifacts
+            .iter()
+            .any(|artifact| artifact.relative_path == "index.html" && artifact.skipped));
     }
 
     #[test]
@@ -211,7 +306,7 @@ mod tests {
     }
 
     #[test]
-    fn reports_missing_response() {
+    fn reports_missing_site() {
         let temp = TempDir::new().unwrap();
         fs::create_dir_all(temp.path().join("workspace/output")).unwrap();
 
@@ -219,8 +314,29 @@ mod tests {
         let run = test_run(temp.path());
         let outcome = capture(&config, &run).unwrap();
 
+        assert!(!outcome.site_entry_present);
+        assert!(outcome.site_entry.is_none());
         assert!(!outcome.response_exists);
         assert!(outcome.artifacts.is_empty());
+    }
+
+    #[test]
+    fn keeps_legacy_response_as_a_fallback_artifact() {
+        let temp = TempDir::new().unwrap();
+        let output = temp.path().join("workspace/output");
+        fs::create_dir_all(&output).unwrap();
+        fs::write(output.join("response.md"), "legacy").unwrap();
+
+        let config = test_config(temp.path());
+        let run = test_run(temp.path());
+        let outcome = capture(&config, &run).unwrap();
+
+        assert!(!outcome.site_entry_present);
+        assert!(outcome.response_exists);
+        assert!(outcome
+            .artifacts
+            .iter()
+            .any(|artifact| artifact.relative_path == "response.md" && !artifact.skipped));
     }
 
     #[cfg(unix)]

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Site Fixture</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Static site fixture</h1>
+    <p class="lede">HTML, CSS, JavaScript, an image, MathML, and a canvas.</p>
+
+    <section>
+      <h2>Equation</h2>
+      <math display="block" aria-label="E equals m c squared">
+        <mi>E</mi>
+        <mo>=</mo>
+        <mi>m</mi>
+        <msup>
+          <mi>c</mi>
+          <mn>2</mn>
+        </msup>
+      </math>
+    </section>
+
+    <section>
+      <h2>Image</h2>
+      <img src="pixel.svg" width="160" height="90" alt="Fixture image">
+    </section>
+
+    <section>
+      <h2>Dynamic graphics</h2>
+      <canvas id="chart" width="360" height="140" aria-label="Bar chart"></canvas>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

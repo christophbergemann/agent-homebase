@@ -4,15 +4,16 @@
 Define the output directory contract, capture agent responses and artifacts, and serve them safely with size limits.
 
 ## Requirements
+
 ### Requirement: Output directory contract
 
-Each run SHALL have a writable `output/` directory inside its workspace, created before the container starts. The runtime harness MUST be instructed to write its primary response to `output/response.md`, and the backend MUST capture only files under this directory as run artifacts.
+Each run SHALL have a writable `output/` directory inside its workspace, created before the container starts. The runtime harness MUST be instructed to build a static website rooted at `output/index.html`, with relative assets under the same directory, and the backend MUST capture only files under this directory as run artifacts.
 
 #### Scenario: Prepare the output directory
 
 - **WHEN** a run is prepared
 - **THEN** the directory `data/runs/<run-id>/workspace/output` exists and is writable by the container user
-- **AND** the run input instructs the agent to write its response to `output/response.md`
+- **AND** the run input instructs the agent to write a static site rooted at `output/index.html`
 
 #### Scenario: Exclude workspace files outside output
 
@@ -21,22 +22,28 @@ Each run SHALL have a writable `output/` directory inside its workspace, created
 
 ### Requirement: Primary response precedence
 
-After a run completes, the system SHALL expose `output/response.md` as the primary response. If the agent did not write that file, the harness MUST write the final assistant message to it. If neither the agent nor the harness produced a response, the run MUST be finalized as `failed` with a missing-output error.
+After a run completes, the system SHALL expose `output/index.html` as the primary site entry. If the agent did not write that file, the harness MUST write a minimal HTML fallback containing the final assistant message. The system MAY also expose `output/response.md` as a secondary text response when it is present. If neither a site entry nor a final assistant message exists, the run MUST be finalized as `failed` with a missing-output error.
 
-#### Scenario: Agent-authored response wins
+#### Scenario: Agent-authored site wins
 
-- **WHEN** the agent writes `output/response.md` and also produces a final assistant message
-- **THEN** the agent-authored file is preserved and exposed as the primary response
+- **WHEN** the agent writes `output/index.html` and also produces a final assistant message
+- **THEN** the agent-authored site is preserved and exposed as the primary output
 
-#### Scenario: Fall back to the final message
+#### Scenario: Fall back to a minimal site
 
-- **WHEN** the agent produces a final assistant message but does not write `output/response.md`
-- **THEN** the harness writes that message to `output/response.md`
+- **WHEN** the agent produces a final assistant message but does not write `output/index.html`
+- **THEN** the harness writes a minimal HTML fallback containing that message
 - **AND** the run can succeed
 
-#### Scenario: No response produced
+#### Scenario: Text response is retained
 
-- **WHEN** the container exits successfully but no response file and no final assistant message exist
+- **WHEN** `output/response.md` exists alongside the site entry
+- **THEN** the text response is captured as a secondary artifact
+- **AND** the site remains the primary output
+
+#### Scenario: No output produced
+
+- **WHEN** the container exits successfully but no site entry and no final assistant message exist
 - **THEN** the run is finalized as `failed` with an error identifying the missing output
 
 ### Requirement: Result metadata
@@ -93,23 +100,34 @@ The system SHALL serve captured artifacts by their manifest path. Retrieval MUST
 
 ### Requirement: Capture limits
 
-The backend SHALL enforce configurable per-file and per-run total size limits during capture. Files over the per-file limit MUST be recorded as skipped with their reported size, and once the total limit is reached no further files are captured. Exceeding a limit MUST NOT by itself change a successful run to failed.
+The backend SHALL enforce configurable per-file and per-run total size limits during capture. The primary `index.html` entry MUST be captured before other files; if it is missing, unreadable, or exceeds the per-file limit or the run's total budget, the run MUST be finalized as `failed` with a missing or oversized site error. Secondary files over the per-file limit MUST be recorded as skipped, and once the total limit is reached remaining secondary files are skipped. Exceeding a limit for a secondary file MUST NOT by itself change a successful run to failed.
 
-#### Scenario: Skip an oversized file
+#### Scenario: Capture the entry first
 
-- **WHEN** a file exceeds the per-file capture limit
+- **WHEN** the output directory contains `index.html` and other large assets
+- **THEN** `index.html` is captured before the asset walk
+- **AND** the entry is available even if later assets exhaust the total budget
+
+#### Scenario: Oversized entry fails the run
+
+- **WHEN** `index.html` exceeds the per-file limit or cannot fit in the run's total budget
+- **THEN** the run is finalized as `failed` with an oversized-site error
+
+#### Scenario: Skip an oversized secondary file
+
+- **WHEN** a secondary asset exceeds the per-file capture limit
 - **THEN** the manifest records it as skipped with its size
-- **AND** the file is not downloadable
+- **AND** the file is not downloadable or servable
 
-#### Scenario: Stop at the total limit
+#### Scenario: Stop secondary capture at the total limit
 
-- **WHEN** captured bytes reach the per-run total limit
-- **THEN** remaining files are recorded as skipped
+- **WHEN** captured secondary bytes reach the per-run total limit
+- **THEN** remaining secondary files are recorded as skipped
 - **AND** the run's success status is preserved
 
 ### Requirement: Capture timing and integrity
 
-The backend SHALL capture artifacts only after the container has exited. The harness MUST write `response.md` and `result.json` atomically by writing a temporary file and renaming it into place, so the backend never captures a partial file.
+The backend SHALL capture artifacts only after the container has exited. The harness MUST write `index.html` (including any fallback), `response.md` when applicable, and `result.json` atomically by writing a temporary file and renaming it into place, so the backend never captures a partial entry or metadata file.
 
 #### Scenario: Capture after exit
 
@@ -118,6 +136,27 @@ The backend SHALL capture artifacts only after the container has exited. The har
 
 #### Scenario: Atomic writes
 
-- **WHEN** the harness writes a result file
+- **WHEN** the harness writes the site entry, text response, or result metadata
 - **THEN** the final path appears only after the complete content is written
 - **AND** no temporary file remains in the captured manifest
+
+### Requirement: Follow-up site seeding
+
+When a follow-up turn is prepared and a previous successful turn in the same session has a captured site, the backend SHALL copy that site's files into the new turn's output directory before the container starts. Harness files (`result.json`, `response.md`, `transcript.json`, and `trace.json`) MUST NOT be copied. The runtime prompt MUST tell the agent that the directory already contains the current site and to update it in place while keeping its assets.
+
+#### Scenario: Seed a follow-up turn
+
+- **WHEN** the second turn of a session is prepared after a successful turn produced a site
+- **THEN** the new output directory contains the previous `index.html` and its assets
+- **AND** the previous harness files are not copied
+
+#### Scenario: Skip failed or empty predecessors
+
+- **WHEN** no previous successful turn produced a site
+- **THEN** the new output directory starts empty apart from what the turn creates
+
+#### Scenario: Text-only follow-up keeps the site
+
+- **WHEN** a follow-up agent returns only text without rewriting `index.html`
+- **THEN** the seeded site remains the turn's primary output
+- **AND** the working application is not replaced by the fallback page

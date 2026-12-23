@@ -1,0 +1,1 @@
+ALTER TABLE skill_secrets ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1;

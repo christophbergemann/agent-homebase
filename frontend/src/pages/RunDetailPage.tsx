@@ -7,9 +7,10 @@ import {
   useRun,
   useRunLogs,
 } from "../hooks";
-import { isActiveStatus } from "../types";
+import { findSiteEntry, isActiveStatus } from "../types";
 import { StatusBadge } from "../components/StatusBadge";
 import { Markdown } from "../components/Markdown";
+import { SitePreview } from "../components/SitePreview";
 import { formatBytes, formatTime } from "../format";
 
 function duration(start: string | null, end: string | null): string {
@@ -30,13 +31,14 @@ export function RunDetailPage() {
   const runQuery = useRun(id);
   const run = runQuery.data;
   const active = run ? isActiveStatus(run.status) : false;
+  const site = findSiteEntry(run?.artifacts);
   const response = run?.artifacts?.find(
     (artifact) => artifact.relativePath === "response.md" && !artifact.skipped,
   );
   const responseText = useArtifactText(
     id ?? "",
     response?.relativePath,
-    Boolean(response),
+    Boolean(response) && !site,
   );
   const logs = useRunLogs(id ?? "", active);
   const cancel = useCancelRun(id ?? "");
@@ -76,6 +78,8 @@ export function RunDetailPage() {
   }
 
   const artifacts = (run.artifacts ?? []).slice().sort((a, b) => {
+    if (a.relativePath === "index.html") return -1;
+    if (b.relativePath === "index.html") return 1;
     if (a.relativePath === "response.md") return -1;
     if (b.relativePath === "response.md") return 1;
     return a.relativePath.localeCompare(b.relativePath);
@@ -99,6 +103,18 @@ export function RunDetailPage() {
           </div>
           <p className="mt-1 text-sm text-slate-500">
             {run.model} · created {formatTime(run.createdAt)}
+            {run.sessionId && (
+              <>
+                {" · "}
+                <Link
+                  to={`/sessions/${run.sessionId}`}
+                  className="text-cyan-400 hover:underline"
+                >
+                  session
+                </Link>
+                {run.turnIndex != null && ` · turn #${run.turnIndex}`}
+              </>
+            )}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -154,44 +170,58 @@ export function RunDetailPage() {
           Prompt
         </h2>
         <pre className="mt-2 whitespace-pre-wrap break-words font-sans text-sm text-slate-200">
-          {run.prompt}
+          {run.userPrompt ?? run.prompt}
         </pre>
+        {run.userPrompt && (
+          <details className="mt-3">
+            <summary className="cursor-pointer text-xs text-slate-500 hover:text-slate-300">
+              Full prompt sent to the agent
+            </summary>
+            <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded-lg border border-slate-800 bg-slate-950/60 p-3 font-mono text-[11px] leading-relaxed text-slate-300">
+              {run.prompt}
+            </pre>
+          </details>
+        )}
       </section>
 
-      <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Response
-          </h2>
-          {response && (
-            <a
-              href={api.artifactUrl(run.id, response.relativePath)}
-              className="text-xs text-cyan-400 hover:underline"
-              download
-            >
-              Download response.md
-            </a>
-          )}
-        </div>
-        <div className="mt-3">
-          {responseText.isLoading && (
-            <p className="text-sm text-slate-500">Loading response…</p>
-          )}
-          {responseText.data !== undefined && (
-            <Markdown>{responseText.data}</Markdown>
-          )}
-          {!response && active && (
-            <p className="text-sm text-slate-500">
-              Waiting for the agent to finish writing its response…
-            </p>
-          )}
-          {!response && !active && (
-            <p className="text-sm text-slate-500">
-              No response.md was captured for this run.
-            </p>
-          )}
-        </div>
-      </section>
+      {site && !active ? (
+        <SitePreview runId={run.id} />
+      ) : (
+        <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              {active ? "Site" : "Text response"}
+            </h2>
+            {!active && response && (
+              <a
+                href={api.artifactUrl(run.id, response.relativePath)}
+                className="text-xs text-cyan-400 hover:underline"
+                download
+              >
+                Download response.md
+              </a>
+            )}
+          </div>
+          <div className="mt-3">
+            {active && (
+              <p className="text-sm text-slate-500">
+                The site will appear here when the run finishes.
+              </p>
+            )}
+            {!active && response && responseText.isLoading && (
+              <p className="text-sm text-slate-500">Loading response…</p>
+            )}
+            {!active && response && responseText.data !== undefined && (
+              <Markdown>{responseText.data}</Markdown>
+            )}
+            {!active && !response && (
+              <p className="text-sm text-slate-500">
+                No site or text response was captured for this run.
+              </p>
+            )}
+          </div>
+        </section>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
@@ -217,7 +247,7 @@ export function RunDetailPage() {
                     </p>
                   </div>
                   {artifact.skipped ? (
-                    <span className="text-xs text-slate-600">not captured</span>
+                    <span className="text-xs text-slate-500">not captured</span>
                   ) : (
                     <a
                       href={api.artifactUrl(run.id, artifact.relativePath)}
@@ -240,7 +270,7 @@ export function RunDetailPage() {
           <ol className="mt-3 space-y-2">
             {(run.events ?? []).map((event) => (
               <li key={event.id} className="flex gap-3 text-xs">
-                <span className="w-20 shrink-0 text-slate-600">
+                <span className="w-20 shrink-0 text-slate-500">
                   {formatTime(event.createdAt)}
                 </span>
                 <span
@@ -264,7 +294,7 @@ export function RunDetailPage() {
         <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-slate-500">
           Container logs
         </summary>
-        <pre className="mt-3 max-h-96 overflow-auto rounded-lg bg-slate-950 p-3 font-mono text-xs leading-relaxed text-slate-300">
+        <pre className="mt-3 max-h-96 overflow-auto rounded-lg bg-slate-950 p-3 font-mono text-xs leading-relaxed text-slate-200">
           {logs.data && logs.data.length > 0
             ? logs.data
             : logs.isLoading

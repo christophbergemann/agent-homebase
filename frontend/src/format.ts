@@ -24,10 +24,12 @@ export function formatRelative(value: string | null | undefined): string {
   ];
   let valueInUnit = diffSeconds;
   for (const [unit, size] of ranges) {
-    if (Math.abs(valueInUnit) < size) return formatter.format(valueInUnit, unit);
+    if (Math.abs(valueInUnit) < size) {
+      return formatter.format(Math.round(valueInUnit), unit);
+    }
     valueInUnit /= size;
   }
-  return formatter.format(valueInUnit, "year");
+  return formatter.format(Math.round(valueInUnit), "year");
 }
 
 export function formatBytes(bytes: number): string {

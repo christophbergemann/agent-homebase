@@ -116,6 +116,99 @@ impl ProviderService {
         })
     }
 
+    /// Asks the configured model for a short session title.
+    ///
+    /// Returns `None` when the provider is unavailable, the request fails, or
+    /// the response has no usable title. Callers fall back to a derived title.
+    pub async fn suggest_session_title(&self, prompt: &str) -> Option<String> {
+        let provider = match self.resolved().await {
+            Ok(provider) => provider,
+            Err(error) => {
+                tracing::warn!(%error, "session title generation skipped; provider unavailable");
+                return None;
+            }
+        };
+        let url = format!(
+            "{}/chat/completions",
+            provider.base_url.trim_end_matches('/')
+        );
+        let excerpt: String = prompt.chars().take(4_000).collect();
+        let body = serde_json::json!({
+            "model": provider.model,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": "You name agent sessions. Reply with only a title of 3 to 8 words that captures the user's task. Use title case. No quotes, no markdown, no trailing punctuation."
+                },
+                { "role": "user", "content": format!("First message:\n{excerpt}") }
+            ],
+            "max_tokens": 300,
+            "temperature": 0.2,
+            "stream": false
+        });
+
+        let request = self
+            .client
+            .post(&url)
+            .bearer_auth(&provider.api_key)
+            .json(&body)
+            .send();
+
+        let response = match tokio::time::timeout(Duration::from_secs(8), request).await {
+            Ok(Ok(response)) => response,
+            Ok(Err(error)) => {
+                tracing::warn!(%error, "session title request failed");
+                return None;
+            }
+            Err(_) => {
+                tracing::warn!("session title request timed out");
+                return None;
+            }
+        };
+
+        if !response.status().is_success() {
+            tracing::warn!(status = %response.status(), "session title request returned an error");
+            return None;
+        }
+
+        let value: serde_json::Value = match response.json().await {
+            Ok(value) => value,
+            Err(error) => {
+                tracing::warn!(%error, "session title response was not JSON");
+                return None;
+            }
+        };
+
+        value
+            .pointer("/choices/0/message/content")
+            .and_then(|content| content.as_str())
+            .and_then(crate::title::clean_generated_title)
+    }
+
+    pub async fn list_models(&self) -> AppResult<Vec<String>> {
+        let provider = self.resolved().await?;
+        let url = format!("{}/models", provider.base_url.trim_end_matches('/'));
+        let response = self
+            .client
+            .get(&url)
+            .bearer_auth(&provider.api_key)
+            .send()
+            .await
+            .map_err(|error| {
+                AppError::internal(format!("requesting provider models failed: {error}"))
+            })?;
+        let status = response.status();
+        let text = response.text().await.unwrap_or_default();
+        if !status.is_success() {
+            let snippet = sanitize_body(&text, 200).replace(&provider.api_key, "[redacted]");
+            return Err(AppError::bad_request(format!(
+                "provider returned HTTP {} when listing models: {snippet}",
+                status.as_u16()
+            )));
+        }
+        Ok(parse_model_ids(&text))
+    }
+
     pub async fn test_connection(&self) -> AppResult<TestResultDto> {
         let provider = self.resolved().await?;
         let url = format!(
@@ -169,6 +262,35 @@ impl ProviderService {
             }),
         }
     }
+}
+
+fn parse_model_ids(body: &str) -> Vec<String> {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(body) else {
+        return Vec::new();
+    };
+    let items = value
+        .get("data")
+        .and_then(|value| value.as_array())
+        .or_else(|| value.get("models").and_then(|value| value.as_array()))
+        .or_else(|| value.as_array());
+    let mut ids = Vec::new();
+    if let Some(items) = items {
+        for item in items {
+            let id = item.as_str().map(str::to_string).or_else(|| {
+                item.get("id")
+                    .and_then(|value| value.as_str())
+                    .map(str::to_string)
+            });
+            if let Some(id) = id {
+                let id = id.trim().to_string();
+                if !id.is_empty() && !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+        }
+    }
+    ids.sort();
+    ids
 }
 
 fn sanitize_body(body: &str, limit: usize) -> String {
@@ -231,6 +353,17 @@ mod tests {
         let resolved = provider.resolved().await.unwrap();
         assert_eq!(resolved.api_key, "sk-12345678");
         assert_eq!(resolved.base_url, "https://api.example.test/v2");
+    }
+
+    #[test]
+    fn parses_provider_model_lists() {
+        let body = r#"{"data":[{"id":"z-model"},{"id":"a-model"},{"id":"z-model"}]}"#;
+        assert_eq!(parse_model_ids(body), vec!["a-model", "z-model"]);
+        assert_eq!(
+            parse_model_ids(r#"{"models":["one","two"]}"#),
+            vec!["one", "two"]
+        );
+        assert!(parse_model_ids("not json").is_empty());
     }
 
     #[tokio::test]

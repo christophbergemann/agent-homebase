@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useRuns } from "../hooks";
 import { isActiveStatus, type RunStatus } from "../types";
 import { StatusBadge } from "../components/StatusBadge";
-import { NewRunForm } from "../components/NewRunForm";
+import { ToggleGroup, ToggleGroupItem } from "../components/ui";
 import { formatRelative, formatTime } from "../format";
 
 const FILTERS: Array<{ label: string; value: RunStatus | undefined }> = [
@@ -27,31 +27,33 @@ export function RunsPage() {
             Runs
           </h1>
           <p className="mt-1 text-sm text-slate-400">
-            Launch agents and inspect what they produced.
+            History of every session turn. Start new work from a session.
           </p>
         </div>
         <StatusSummary />
       </div>
 
-      <NewRunForm />
-
       <section className="rounded-xl border border-slate-800 bg-slate-900/50">
         <div className="flex flex-wrap items-center gap-1 border-b border-slate-800 px-3 py-2">
-          {FILTERS.map((entry) => (
-            <button
-              key={entry.label}
-              type="button"
-              onClick={() => setFilter(entry.value)}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                filter === entry.value
-                  ? "bg-slate-800 text-slate-100"
-                  : "text-slate-500 hover:bg-slate-800/60 hover:text-slate-300"
-              }`}
-            >
-              {entry.label}
-            </button>
-          ))}
-          <span className="ml-auto text-xs text-slate-600">
+          <ToggleGroup
+            type="single"
+            value={filter ?? "all"}
+            onValueChange={(value) => {
+              if (!value) return;
+              setFilter(value === "all" ? undefined : (value as RunStatus));
+            }}
+            className="flex flex-wrap items-center gap-1"
+          >
+            {FILTERS.map((entry) => (
+              <ToggleGroupItem
+                key={entry.label}
+                value={entry.value ?? "all"}
+              >
+                {entry.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <span className="ml-auto text-xs text-slate-500">
             {runs.data ? `${runs.data.total} total` : ""}
           </span>
         </div>
@@ -70,8 +72,14 @@ export function RunsPage() {
           <div className="px-4 py-12 text-center">
             <p className="text-sm font-medium text-slate-300">No runs yet</p>
             <p className="mt-1 text-sm text-slate-500">
-              Describe a task above to start your first agent.
+              Open a session to send the first turn.
             </p>
+            <Link
+              to="/sessions"
+              className="mt-3 inline-block text-sm text-cyan-400 hover:underline"
+            >
+              Go to sessions
+            </Link>
           </div>
         )}
 
@@ -86,8 +94,9 @@ export function RunsPage() {
                   <StatusBadge status={run.status} />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm text-slate-200">{run.prompt}</p>
+                  <p className="truncate text-sm text-slate-200">{run.userPrompt ?? run.prompt}</p>
                   <p className="mt-0.5 text-xs text-slate-500">
+                    {run.scheduledTaskId ? "scheduled · " : ""}
                     {run.model} · {formatRelative(run.createdAt)} ·{" "}
                     {formatTime(run.createdAt)}
                   </p>
@@ -96,7 +105,7 @@ export function RunsPage() {
                   {isActiveStatus(run.status) && (
                     <span className="text-cyan-400">live</span>
                   )}
-                  <span className="font-mono text-[11px] text-slate-600">
+                  <span className="font-mono text-[11px] text-slate-500">
                     {run.id.slice(0, 8)}
                   </span>
                 </div>

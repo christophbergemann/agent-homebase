@@ -4,6 +4,31 @@
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Black-green console palette. Existing slate/cyan utilities inherit it. */
+  --color-slate-950: #06110a;
+  --color-slate-900: #0d2115;
+  --color-slate-800: #1a3a26;
+  --color-slate-700: #2c5c3e;
+  --color-slate-600: #4f7f5f;
+  --color-slate-500: #7fae8d;
+  --color-slate-400: #a2c9ad;
+  --color-slate-300: #c2dfc9;
+  --color-slate-200: #dcf0e1;
+  --color-slate-100: #f2fbf4;
+
+  /* Editable surfaces sit above cards so fields read as inputs. */
+  --color-field: #15311f;
+  --color-line: #3a7551;
+
+  --color-cyan-950: #072b17;
+  --color-cyan-900: #0a3a1e;
+  --color-cyan-800: #0c4a27;
+  --color-cyan-700: #0f6b33;
+  --color-cyan-600: #16a34a;
+  --color-cyan-500: #22c55e;
+  --color-cyan-400: #4ade80;
+  --color-cyan-300: #86efac;
 }
 
 html,
@@ -15,19 +40,75 @@ body,
 body {
   margin: 0;
   background:
-    radial-gradient(1200px 600px at 10% -10%, rgba(56, 189, 248, 0.08), transparent 60%),
-    radial-gradient(1000px 500px at 90% 0%, rgba(168, 85, 247, 0.07), transparent 60%),
-    #020617;
-  color: #e2e8f0;
+    radial-gradient(1100px 600px at 8% -10%, rgba(34, 197, 94, 0.1), transparent 60%),
+    radial-gradient(900px 520px at 92% 0%, rgba(16, 185, 129, 0.06), transparent 60%),
+    linear-gradient(rgba(34, 197, 94, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 197, 94, 0.03) 1px, transparent 1px),
+    #030a06;
+  background-size: auto, auto, 48px 48px, 48px 48px, auto;
+  color: #dcf0e1;
   font-family: var(--font-sans);
 }
 
-::selection {
-  background: rgba(56, 189, 248, 0.3);
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(34, 197, 94, 0.03),
+    transparent 18%,
+    transparent 82%,
+    rgba(0, 0, 0, 0.3)
+  );
+  z-index: 0;
 }
 
-/* Thin scrollbars for log panes */
+#root {
+  position: relative;
+  z-index: 1;
+}
+
+::selection {
+  background: rgba(74, 222, 128, 0.32);
+  color: #f2fbf4;
+}
+
 * {
   scrollbar-width: thin;
-  scrollbar-color: #334155 transparent;
+  scrollbar-color: #3a7551 transparent;
+}
+
+*::-webkit-scrollbar {
+  height: 8px;
+  width: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #3a7551;
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Markdown body keeps the console palette and stays readable. */
+.prose.prose-invert {
+  --tw-prose-invert-body: #cfe7d6;
+  --tw-prose-invert-headings: #f2fbf4;
+  --tw-prose-invert-lead: #dcf0e1;
+  --tw-prose-invert-bold: #f2fbf4;
+  --tw-prose-invert-counters: #a2c9ad;
+  --tw-prose-invert-bullets: #4f7f5f;
+  --tw-prose-invert-hr: #1a3a26;
+  --tw-prose-invert-quotes: #dcf0e1;
+  --tw-prose-invert-quote-borders: #2c5c3e;
+  --tw-prose-invert-captions: #a2c9ad;
+  --tw-prose-invert-code: #86efac;
+  --tw-prose-invert-pre-code: #dcf0e1;
+  --tw-prose-invert-pre-bg: #06110a;
+  --tw-prose-invert-th-borders: #2c5c3e;
+  --tw-prose-invert-td-borders: #1a3a26;
 }

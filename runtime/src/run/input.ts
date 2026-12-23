@@ -4,6 +4,8 @@ export interface RunInput {
   runId: string;
   prompt: string;
   model?: string;
+  sessionId?: string;
+  turnIndex?: number;
 }
 
 export function defaultInputPath(): string {
@@ -45,6 +47,14 @@ export async function readInput(filePath = defaultInputPath()): Promise<RunInput
     typeof record.model === "string" && record.model.trim().length > 0
       ? record.model.trim()
       : undefined;
+  const sessionId =
+    typeof record.sessionId === "string" && record.sessionId.trim().length > 0
+      ? record.sessionId.trim()
+      : undefined;
+  const turnIndex =
+    typeof record.turnIndex === "number" && Number.isInteger(record.turnIndex)
+      ? record.turnIndex
+      : undefined;
 
-  return { runId, prompt, model };
+  return { runId, prompt, model, sessionId, turnIndex };
 }

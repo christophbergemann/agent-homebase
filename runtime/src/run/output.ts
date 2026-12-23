@@ -1,4 +1,5 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { access, constants } from "node:fs/promises";
 import path from "node:path";
 
 export type RunOutcome = "succeeded" | "failed" | "cancelled";
@@ -31,6 +32,15 @@ export async function readIfExists(filePath: string): Promise<string | null> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
+  }
+}
+
+export async function fileExists(filePath: string): Promise<boolean> {
+  try {
+    await access(filePath, constants.F_OK);
+    return true;
+  } catch {
+    return false;
   }
 }
 

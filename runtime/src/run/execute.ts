@@ -2,18 +2,27 @@ import "reflect-metadata";
 import path from "node:path";
 import type { INestApplicationContext, LogLevel } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
-import { SessionService } from "@playspawn-games/agent-runtime-base";import { AppModule } from "../app.module.js";
+import {
+  SessionService,
+  type SessionStateDto,
+} from "@playspawn-games/agent-runtime-base";import { AppModule } from "../app.module.js";
 import { readInput, type RunInput } from "./input.js";
 import {
   HARNESS_VERSION,
   defaultOutputDir,
   ensureOutputDir,
-  readIfExists,
   writeAtomic,
   writeResult,
   type RunOutcome,
 } from "./output.js";
-import { SYSTEM_PROMPT } from "./prompt.js";
+import { finishError } from "./finish.js";
+import { systemPrompt } from "./prompt.js";
+import { finalizeSite } from "./site.js";
+import {
+  readStateFile,
+  stateOutputPath,
+  statePath,
+} from "./state.js";
 import { finalAssistantText } from "./text.js";
 
 let finished = false;
@@ -31,6 +40,24 @@ function formatError(error: unknown): string {
     return (error.stack ?? error.message).slice(0, 4_000);
   }
   return String(error).slice(0, 4_000);
+}
+
+async function closeApp(
+  app: INestApplicationContext | undefined,
+): Promise<void> {
+  if (!app) return;
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      app.close().catch(() => undefined),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, 5_000);
+        timer.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 function baseResult(
@@ -114,20 +141,29 @@ export async function runOnce(): Promise<number> {
 
     const sessions = app.get(SessionService);
     const session = sessions.create(`Homebase ${input.runId}`, "/workspace");
+
+    const priorStatePath = statePath();
+    if (priorStatePath) {
+      const priorState = await readStateFile(priorStatePath);
+      if (priorState) {
+        await sessions.restoreState(
+          session.id,
+          priorState as unknown as SessionStateDto,
+        );
+      }
+    }
+
     const response = await sessions.sendMessage(session.id, input.prompt, {
       modelId: input.model,
-      system: SYSTEM_PROMPT,
+      system: systemPrompt(dir),
     });
 
     if (finished) return 143;
 
+    const finishReason = response.info?.finish;
+    const incomplete = finishError(finishReason);
     const messages = sessions.messages(session.id);
     const text = finalAssistantText(messages) || finalAssistantText([response]);
-    const responsePath = path.join(dir, "response.md");
-    const existingResponse = await readIfExists(responsePath);
-    if (existingResponse === null && text.trim().length > 0) {
-      await writeAtomic(responsePath, `${text.trim()}\n`);
-    }
 
     const state = sessions.exportState(session.id);
     if (state) {
@@ -145,12 +181,51 @@ export async function runOnce(): Promise<number> {
       );
     }
 
+    if (incomplete) {
+      throw new Error(incomplete);
+    }
+
+    const finalized = await finalizeSite(dir, text);
+    if (finalized.siteWritten) {
+      console.warn(
+        "No index.html was produced by the agent; wrote a text fallback site.",
+      );
+    }
+
+    if (!finalized.siteExists) {
+      await finish(
+        dir,
+        baseResult(
+          input.runId,
+          activeModel,
+          "failed",
+          startedAt,
+          "no site entry (index.html) and no final assistant text were produced",
+        ),
+      );
+      finished = true;
+      await closeApp(app);
+      return 1;
+    }
+
+    const stateOut = stateOutputPath();
+    if (stateOut) {
+      const state = sessions.exportState(session.id);
+      if (!state) {
+        throw new Error("the runtime did not export session state");
+      }
+      await writeAtomic(
+        stateOut,
+        JSON.stringify(state, null, 2) + "\n",
+      );
+    }
+
     await finish(
       dir,
       baseResult(input.runId, activeModel, "succeeded", startedAt),
     );
     finished = true;
-    await app.close().catch(() => undefined);
+    await closeApp(app);
     return 0;
   } catch (error) {
     if (!finished) {
@@ -160,7 +235,7 @@ export async function runOnce(): Promise<number> {
       );
       finished = true;
     }
-    await app?.close().catch(() => undefined);
+    await closeApp(app);
     return 1;
   }
 }

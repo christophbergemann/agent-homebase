@@ -40,4 +40,19 @@ describe("readInput", () => {
       prompt: "hello",
     });
   });
+
+  it("reads session turn metadata", async () => {
+    const file = await tempInput(
+      JSON.stringify({
+        runId: "turn-2",
+        prompt: "continue",
+        sessionId: "session-1",
+        turnIndex: 2,
+      }),
+    );
+    await expect(readInput(file)).resolves.toMatchObject({
+      sessionId: "session-1",
+      turnIndex: 2,
+    });
+  });
 });
